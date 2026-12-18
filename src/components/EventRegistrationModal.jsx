@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Calendar, Check, CheckCircle2, Mail, Phone, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useLumaStore } from "../context/LumaStoreContext";
 import { LumaAppQrCode, LumaFaceAvatar } from "./LumaIcons";
+import { downloadInviteIcs } from "../utils/icsAndEmail";
 
 export function RegistrationApplyModal({ event, onClose, onSubmitted }) {
   const { user, signIn, rsvpEvent } = useLumaStore();
@@ -326,7 +327,13 @@ export function RegistrationApplyModal({ event, onClose, onSubmitted }) {
 }
 
 export function GetReadyModal({ event, existingRsvp, onClose }) {
-  const { user, updateProfile, rsvpEvent, cancelRsvp } = useLumaStore();
+  const {
+    user,
+    updateProfile,
+    approvePendingRsvp,
+    cancelRsvp,
+    setActiveEmailPreviewId,
+  } = useLumaStore();
   const [smsOn, setSmsOn] = useState(user?.reminders?.sms ?? true);
   const [emailOn, setEmailOn] = useState(user?.reminders?.email ?? true);
   const [phone, setPhone] = useState(user?.phone || existingRsvp?.answers?.phone || "");
@@ -343,12 +350,12 @@ export function GetReadyModal({ event, existingRsvp, onClose }) {
     window.setTimeout(() => setSaved(false), 1800);
   };
 
-  const handleSimulateApproval = () => {
-    rsvpEvent(event.slug, "approved", existingRsvp?.ticketLabel, {
-      eventTitle: event.title,
-      answers: existingRsvp?.answers,
-    });
+  const handleSimulateApproval = async () => {
+    const emailRec = await approvePendingRsvp(event.slug);
     onClose();
+    if (emailRec) {
+      setActiveEmailPreviewId(emailRec.id);
+    }
   };
 
   return (
@@ -607,31 +614,6 @@ export function TicketPassModal({ event, user, onClose }) {
   );
 }
 
-export function downloadEventIcs(event) {
-  const start = (event.startIso || "2026-12-18T12:00:00").replace(/[-:]/g, "").slice(0, 15);
-  const end = (event.endIso || "2026-12-18T18:00:00").replace(/[-:]/g, "").slice(0, 15);
-  const ics = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Luma//Event//EN",
-    "BEGIN:VEVENT",
-    `UID:${event.slug}@luma.com`,
-    `DTSTART:${start}`,
-    `DTEND:${end}`,
-    `SUMMARY:${event.title}`,
-    `LOCATION:${event.city || "Bhopal, Madhya Pradesh"}`,
-    `DESCRIPTION:${(event.aboutParagraphs || []).join(" ")}`,
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ].join("\r\n");
-
-  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${event.slug}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+export function downloadEventIcs(event, user) {
+  return downloadInviteIcs(event, user, "invite.ics");
 }

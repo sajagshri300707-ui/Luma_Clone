@@ -430,3 +430,28 @@ export function MapPinLumaIcon({ className }) {
     </svg>
   );
 }
+
+export function GoogleWalletIcon({ size = 22 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ flexShrink: 0 }}
+    >
+      {/* Top green card */}
+      <rect x="3" y="4" width="18" height="10" rx="3" fill="#34A853" />
+      {/* Yellow card layer */}
+      <rect x="3" y="6.8" width="18" height="9" rx="2.5" fill="#FBBC04" />
+      {/* Red/Coral card layer */}
+      <rect x="3" y="9.5" width="18" height="9" rx="2.5" fill="#EA4335" />
+      {/* Foreground Blue wallet pocket */}
+      <path
+        d="M3 12.2C5.2 12.2 6.8 14.3 12 14.3C17.2 14.3 18.8 12.2 21 12.2V17.5C21 19.16 19.66 20.5 18 20.5H6C4.34 20.5 3 19.16 3 17.5V12.2Z"
+        fill="#4285F4"
+      />
+    </svg>
+  );
+}

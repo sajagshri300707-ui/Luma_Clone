@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowUpRight,
   Calendar,
@@ -8,12 +8,12 @@ import {
   ChevronRight,
   Forward,
   Languages,
+  Mail,
   MapPin,
   MinusCircle,
   Search,
   Sparkles,
   Ticket,
-  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -34,13 +34,14 @@ import {
   GetReadyModal,
   InviteFriendModal,
   RegistrationApplyModal,
-  TicketPassModal,
 } from "../components/EventRegistrationModal";
+import { GoogleWalletModal } from "../components/GoogleWalletModal";
 import { LumaFooter } from "../components/LumaFooter";
 import {
   ApprovalRequiredIcon,
   ExpandArrowIcon,
   GlobeIcon,
+  GoogleWalletIcon,
   InstagramIcon,
   LinkedInIcon,
   LumaFaceAvatar,
@@ -103,13 +104,23 @@ function RichRun({ run, linkColor }) {
 }
 
 function EventDetailView({ event }) {
-  const { user, rsvps, followedCalendars, toggleFollow, cancelRsvp } = useLumaStore();
+  const navigate = useNavigate();
+  const {
+    user,
+    rsvps,
+    sentEmails,
+    addedToWallet,
+    followedCalendars,
+    toggleFollow,
+    cancelRsvp,
+    setActiveEmailPreviewId,
+  } = useLumaStore();
   const [bioExpanded, setBioExpanded] = useState(false);
   const [translated, setTranslated] = useState(false);
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [showReadyModal, setShowReadyModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
-  const [showTicketModal, setShowTicketModal] = useState(false);
+  const [showWalletModal, setShowWalletModal] = useState(false);
   const [showContactModal, setShowContactModal] = useState(false);
   const [contactText, setContactText] = useState("");
   const [contactSent, setContactSent] = useState(false);
@@ -117,10 +128,12 @@ function EventDetailView({ event }) {
   const [reported, setReported] = useState(false);
 
   const existingRsvp = rsvps[event.slug];
+  const latestEventEmail = sentEmails.find((e) => e.slug === event.slug);
   const isApproved =
     existingRsvp?.status === "approved" || existingRsvp?.status === "going";
   const isPending =
     existingRsvp?.status === "pending" || existingRsvp?.status === "requested";
+  const isWalletSaved = Boolean(addedToWallet[event.slug]);
   const isFollowingPresenter =
     event.presentedBy && followedCalendars.includes(event.presentedBy.slug);
 
@@ -731,7 +744,24 @@ function EventDetailView({ event }) {
                       position: "relative",
                     }}
                   >
-                    <div className="flex-center" style={{ gap: 8, position: "relative" }}>
+                    <div className="flex-center" style={{ gap: 8, position: "relative", flexWrap: "wrap" }}>
+                      {isApproved && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/ticket/${event.slug}`)}
+                          className="event-action-pill"
+                          style={{
+                            background: "#ffffff",
+                            color: "#151515",
+                            borderColor: "#ffffff",
+                            fontWeight: 600,
+                          }}
+                        >
+                          <Ticket size={14} />
+                          <span>Get Ticket</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => setShowCalDropdown((v) => !v)}
@@ -744,23 +774,29 @@ function EventDetailView({ event }) {
                       {isApproved && (
                         <button
                           type="button"
-                          onClick={() => setShowTicketModal(true)}
+                          onClick={() => setShowWalletModal(true)}
                           className="event-action-pill"
-                          style={{
-                            background: "rgba(126,226,150,0.16)",
-                            color: "#9ef0b2",
-                            borderColor: "rgba(126,226,150,0.3)",
-                          }}
                         >
-                          <Ticket size={14} />
-                          <span>Show Ticket</span>
+                          <GoogleWalletIcon size={15} />
+                          <span>{isWalletSaved ? "In Google Wallet ✓" : "Google Wallet"}</span>
+                        </button>
+                      )}
+
+                      {isApproved && latestEventEmail && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveEmailPreviewId(latestEventEmail.id)}
+                          className="event-action-pill"
+                        >
+                          <Mail size={14} />
+                          <span>Confirmation Email</span>
                         </button>
                       )}
 
                       {showCalDropdown && (
                         <div
                           className="account-menu-popover"
-                          style={{ left: 0, right: "auto", width: 210, top: "calc(100% + 6px)" }}
+                          style={{ left: 0, right: "auto", width: 220, top: "calc(100% + 6px)" }}
                         >
                           <a
                             href={googleCalUrl}
@@ -775,11 +811,11 @@ function EventDetailView({ event }) {
                             type="button"
                             className="account-menu-item"
                             onClick={() => {
-                              downloadEventIcs(event);
+                              downloadEventIcs(event, user);
                               setShowCalDropdown(false);
                             }}
                           >
-                            Download .ics (Apple/Outlook)
+                            Download invite.ics
                           </button>
                         </div>
                       )}
@@ -1038,11 +1074,10 @@ function EventDetailView({ event }) {
           onClose={() => setShowInviteModal(false)}
         />
       )}
-      {showTicketModal && (
-        <TicketPassModal
+      {showWalletModal && (
+        <GoogleWalletModal
           event={event}
-          user={user}
-          onClose={() => setShowTicketModal(false)}
+          onClose={() => setShowWalletModal(false)}
         />
       )}
 

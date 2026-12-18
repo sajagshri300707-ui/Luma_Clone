@@ -1,4 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { SAMPLE_EVENTS } from "../data/lumaData";
+import {
+  buildConfirmationEmailHtml,
+  buildIcsContent,
+} from "../utils/icsAndEmail";
 
 const STORAGE_KEY = "luma_clone_state_v2";
 
@@ -15,7 +20,6 @@ function normalizeHandle(raw, fallbackEmail = "") {
 function buildAccountObject(data = {}, existing = {}) {
   const email = (data.email ?? existing.email ?? "").trim();
   const phone = (data.phone ?? existing.phone ?? "").trim();
-  const identifier = email || phone || "guest@luma.com";
   const rawName = (data.name ?? existing.name ?? "").trim();
   const derivedName =
     rawName ||
@@ -26,7 +30,10 @@ function buildAccountObject(data = {}, existing = {}) {
           .replace(/\b\w/g, (c) => c.toUpperCase())
       : phone || "Guest");
 
-  const handle = normalizeHandle(data.handle ?? existing.handle ?? rawName, email || derivedName);
+  const handle = normalizeHandle(
+    data.handle ?? existing.handle ?? rawName,
+    email || derivedName
+  );
 
   return {
     id: existing.id || `usr-${handle}`,
@@ -56,6 +63,17 @@ export function LumaStoreProvider({ children }) {
   const [rsvps, setRsvps] = useState({});
   const [createdEvents, setCreatedEvents] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [sentEmails, setSentEmails] = useState([]);
+  const [activeEmailPreviewId, setActiveEmailPreviewId] = useState(null);
+  const [walletAccount, setWalletAccount] = useState(null);
+  const [addedToWallet, setAddedToWallet] = useState({});
+  const [checkedInTickets, setCheckedInTickets] = useState({});
+  const [smtpConfig, setSmtpConfig] = useState({
+    host: "smtp.gmail.com",
+    port: "465",
+    user: "",
+    pass: "",
+  });
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -81,6 +99,21 @@ export function LumaStoreProvider({ children }) {
         }
         if (Array.isArray(parsed.notifications)) {
           setNotifications(parsed.notifications);
+        }
+        if (Array.isArray(parsed.sentEmails)) {
+          setSentEmails(parsed.sentEmails);
+        }
+        if (parsed.walletAccount) {
+          setWalletAccount(parsed.walletAccount);
+        }
+        if (parsed.addedToWallet && typeof parsed.addedToWallet === "object") {
+          setAddedToWallet(parsed.addedToWallet);
+        }
+        if (parsed.checkedInTickets && typeof parsed.checkedInTickets === "object") {
+          setCheckedInTickets(parsed.checkedInTickets);
+        }
+        if (parsed.smtpConfig && typeof parsed.smtpConfig === "object") {
+          setSmtpConfig((prev) => ({ ...prev, ...parsed.smtpConfig }));
         }
       } else {
         const rawV1 = window.localStorage.getItem("luma_clone_state_v1");
@@ -125,6 +158,11 @@ export function LumaStoreProvider({ children }) {
           rsvps,
           createdEvents,
           notifications,
+          sentEmails: sentEmails.slice(0, 12),
+          walletAccount,
+          addedToWallet,
+          checkedInTickets,
+          smtpConfig,
         })
       );
     } catch {
@@ -139,6 +177,11 @@ export function LumaStoreProvider({ children }) {
     rsvps,
     createdEvents,
     notifications,
+    sentEmails,
+    walletAccount,
+    addedToWallet,
+    checkedInTickets,
+    smtpConfig,
   ]);
 
   const signIn = (emailOrPhone, nameOrData) => {
@@ -190,15 +233,14 @@ export function LumaStoreProvider({ children }) {
   };
 
   const pushNotification = (note) => {
-    setNotifications((prev) => [
-      {
-        id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        createdAt: new Date().toISOString(),
-        read: false,
-        ...note,
-      },
-      ...prev.slice(0, 24),
-    ]);
+    const item = {
+      id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+      read: false,
+      ...note,
+    };
+    setNotifications((prev) => [item, ...prev.slice(0, 24)]);
+    return item;
   };
 
   const markNotificationsRead = () => {
@@ -211,6 +253,9 @@ export function LumaStoreProvider({ children }) {
       ticketLabel,
       answers: extra.answers || null,
       eventTitle: extra.eventTitle || "",
+      ticketToken:
+        extra.ticketToken ||
+        `LUMA-${slug.toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
       createdAt: new Date().toISOString(),
     };
     setRsvps((prev) => ({
@@ -220,6 +265,7 @@ export function LumaStoreProvider({ children }) {
     if (extra.eventTitle) {
       pushNotification({
         slug,
+        kind: status === "requested" || status === "pending" ? "pending" : "approved",
         title:
           status === "requested" || status === "pending"
             ? `Pending Approval · ${extra.eventTitle}`
@@ -234,16 +280,139 @@ export function LumaStoreProvider({ children }) {
     }
   };
 
+  const approvePendingRsvp = async (slug) => {
+    const existing = rsvps[slug] || {};
+    const allEventsMap = { ...SAMPLE_EVENTS };
+    createdEvents.forEach((ev) => {
+      allEventsMap[ev.slug] = ev;
+    });
+    const event = allEventsMap[slug];
+    if (!event) return null;
+
+    const targetEmail =
+      existing.answers?.email || user?.email || "guest@luma.com";
+    const targetName = existing.answers?.name || user?.name || "Guest";
+    const targetUser = {
+      name: targetName,
+      email: targetEmail,
+    };
+
+    const ticketToken =
+      existing.ticketToken ||
+      `LUMA-${slug.toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
+    const updatedRsvp = {
+      ...existing,
+      status: "approved",
+      approvedAt: new Date().toISOString(),
+      ticketToken,
+      eventTitle: event.title,
+    };
+
+    setRsvps((prev) => ({
+      ...prev,
+      [slug]: updatedRsvp,
+    }));
+
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    const icsContent = buildIcsContent(event, targetUser, origin);
+    const html = buildConfirmationEmailHtml(event, targetUser, origin);
+    const subject = `You've got a spot at ${event.title}`;
+
+    let sentLive = false;
+    let deliveryNote = "Email & invite.ics generated in Luma Mail Preview";
+
+    try {
+      const resp = await fetch("/api/send-approval-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: targetEmail,
+          subject,
+          html,
+          icsContent,
+          smtpConfig,
+        }),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        sentLive = Boolean(data.sentLive);
+        if (sentLive) {
+          deliveryNote = `Sent live email with invite.ics to ${targetEmail}`;
+        } else if (data.error) {
+          deliveryNote = `Saved preview (${data.error})`;
+        } else {
+          deliveryNote = `Generated for ${targetEmail} (configure SMTP in Settings for live inbox delivery)`;
+        }
+      }
+    } catch {
+      deliveryNote = `Confirmation email & invite.ics ready for ${targetEmail}`;
+    }
+
+    const emailRecord = {
+      id: `eml-${Date.now()}`,
+      slug,
+      to: targetEmail,
+      toName: targetName,
+      subject,
+      icsContent,
+      sentLive,
+      deliveryNote,
+      sentAt: new Date().toISOString(),
+    };
+
+    setSentEmails((prev) => [emailRecord, ...prev]);
+
+    // Replace/update pending notification for this event and push approval confirmation
+    setNotifications((prev) => [
+      {
+        id: `ntf-${Date.now()}`,
+        slug,
+        kind: "approved",
+        emailId: emailRecord.id,
+        title: `Approved! ${event.title}`,
+        body: `Confirmation email & invite.ics prepared for ${targetEmail}.`,
+        createdAt: new Date().toISOString(),
+        read: false,
+      },
+      ...prev.filter((n) => !(n.slug === slug && n.kind === "pending")),
+    ]);
+
+    return emailRecord;
+  };
+
   const cancelRsvp = (slug) => {
     setRsvps((prev) => {
       const next = { ...prev };
       delete next[slug];
       return next;
     });
+    setNotifications((prev) => prev.filter((n) => !(n.slug === slug && n.kind === "pending")));
   };
 
   const addCreatedEvent = (event) => {
     setCreatedEvents((prev) => [event, ...prev.filter((e) => e.slug !== event.slug)]);
+  };
+
+  const connectGoogleWallet = (email, name) => {
+    const cleanEmail = (email || user?.email || "").trim();
+    const cleanName = (name || user?.name || "Google User").trim();
+    const acct = { email: cleanEmail, name: cleanName, connectedAt: new Date().toISOString() };
+    setWalletAccount(acct);
+    return acct;
+  };
+
+  const addPassToWallet = (slug) => {
+    setAddedToWallet((prev) => ({ ...prev, [slug]: new Date().toISOString() }));
+  };
+
+  const toggleTicketCheckIn = (slug) => {
+    setCheckedInTickets((prev) => ({ ...prev, [slug]: !prev[slug] }));
+  };
+
+  const updateSmtpConfig = (cfg) => {
+    setSmtpConfig((prev) => ({ ...prev, ...cfg }));
   };
 
   return (
@@ -256,6 +425,13 @@ export function LumaStoreProvider({ children }) {
         rsvps,
         createdEvents,
         notifications,
+        sentEmails,
+        activeEmailPreviewId,
+        setActiveEmailPreviewId,
+        walletAccount,
+        addedToWallet,
+        checkedInTickets,
+        smtpConfig,
         hydrated,
         signIn,
         updateProfile,
@@ -263,10 +439,15 @@ export function LumaStoreProvider({ children }) {
         toggleFollow,
         toggleSubscribeCategory,
         rsvpEvent,
+        approvePendingRsvp,
         cancelRsvp,
         addCreatedEvent,
         pushNotification,
         markNotificationsRead,
+        connectGoogleWallet,
+        addPassToWallet,
+        toggleTicketCheckIn,
+        updateSmtpConfig,
       }}
     >
       {children}

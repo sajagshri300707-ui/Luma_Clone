@@ -10,6 +10,7 @@ import { PricingPage } from "./pages/PricingPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SignInPage } from "./pages/SignInPage";
+import { TicketPage } from "./pages/TicketPage";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="/home" element={<HomeDashboardPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/ticket/:slug" element={<TicketPage />} />
         <Route path="/user/:handle" element={<ProfilePage />} />
         <Route path="/:slug" element={<DynamicSlugPage />} />
       </Routes>
