@@ -122,10 +122,14 @@ export function buildConfirmationEmailHtml(event, user, origin = "http://localho
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background-color:#151517;border:1px solid #26262a;border-radius:14px;overflow:hidden;">
     <tr>
       <td style="padding:28px 26px;">
-        <div style="display:flex;align-items:center;margin-bottom:14px;">
-          <img src="${organizerAvatar}" width="24" height="24" alt="${organizerName}" style="border-radius:6px;vertical-align:middle;margin-right:10px;" />
-          <span style="font-size:15px;color:#b4b4bb;font-weight:500;">${organizerName}</span>
-        </div>
+        <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:14px;">
+          <tr>
+            <td valign="middle" style="padding-right:10px;">
+              <img src="${organizerAvatar}" width="24" height="24" alt="${organizerName}" style="border-radius:6px;display:block;" />
+            </td>
+            <td valign="middle" style="font-size:15px;color:#b4b4bb;font-weight:500;">${organizerName}</td>
+          </tr>
+        </table>
 
         <div style="font-size:20px;color:#9d9da6;margin-bottom:6px;">You’ve got a spot at</div>
         <h1 style="margin:0 0 20px;font-size:25px;line-height:1.25;font-weight:700;color:#ffffff;">${event.title}</h1>
@@ -173,12 +177,27 @@ export function buildConfirmationEmailHtml(event, user, origin = "http://localho
           <strong style="color:#ffffff;">Download the Luma App</strong> — Access your tickets for quick check-in, receive event updates and blasts, and get directions conveniently.
         </div>
 
+        <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:12px;">
+          <tr>
+            <td style="padding-right:8px;">
+              <a href="${origin}/app" style="display:inline-block;background:#000000;color:#ffffff;border:1px solid #48484f;border-radius:7px;padding:7px 14px;font-size:12px;font-weight:600;text-decoration:none;">Download on App Store</a>
+            </td>
+            <td>
+              <a href="${origin}/app" style="display:inline-block;background:#000000;color:#ffffff;border:1px solid #48484f;border-radius:7px;padding:7px 14px;font-size:12px;font-weight:600;text-decoration:none;">GET IT ON Google Play</a>
+            </td>
+          </tr>
+        </table>
+
         <div style="margin-top:22px;height:1px;background:#26262b;"></div>
 
-        <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;">
-          <div style="font-size:15px;font-weight:700;color:#8c8c94;">luma✦</div>
-          <a href="${origin}/discover" style="font-size:13px;color:#8c8c94;text-decoration:none;">Discover Events</a>
-        </div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;">
+          <tr>
+            <td align="left" style="font-size:15px;font-weight:700;color:#8c8c94;">luma✦</td>
+            <td align="right">
+              <a href="${origin}/discover" style="font-size:13px;color:#8c8c94;text-decoration:none;">Discover Events</a>
+            </td>
+          </tr>
+        </table>
         <div style="margin-top:10px;font-size:12px;color:#72727a;">
           Ticket registered to ${user?.name || "Guest"} (${user?.email || ""}) · invite.ics attached
         </div>

@@ -68,11 +68,9 @@ export function LumaStoreProvider({ children }) {
   const [walletAccount, setWalletAccount] = useState(null);
   const [addedToWallet, setAddedToWallet] = useState({});
   const [checkedInTickets, setCheckedInTickets] = useState({});
-  const [smtpConfig, setSmtpConfig] = useState({
-    host: "smtp.gmail.com",
-    port: "465",
-    user: "",
-    pass: "",
+  const [authConfig, setAuthConfig] = useState({
+    emailAuthEnabled: true,
+    googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || "",
   });
   const [hydrated, setHydrated] = useState(false);
 
@@ -81,7 +79,7 @@ export function LumaStoreProvider({ children }) {
       const rawV2 = window.localStorage.getItem(STORAGE_KEY);
       if (rawV2) {
         const parsed = JSON.parse(rawV2);
-        if (parsed.user) setUser(parsed.user);
+        if (parsed.user && parsed.user.verified) setUser(parsed.user);
         if (parsed.accounts && typeof parsed.accounts === "object") {
           setAccounts(parsed.accounts);
         }
@@ -111,9 +109,6 @@ export function LumaStoreProvider({ children }) {
         }
         if (parsed.checkedInTickets && typeof parsed.checkedInTickets === "object") {
           setCheckedInTickets(parsed.checkedInTickets);
-        }
-        if (parsed.smtpConfig && typeof parsed.smtpConfig === "object") {
-          setSmtpConfig((prev) => ({ ...prev, ...parsed.smtpConfig }));
         }
       } else {
         const rawV1 = window.localStorage.getItem("luma_clone_state_v1");
@@ -145,6 +140,37 @@ export function LumaStoreProvider({ children }) {
     }
   }, []);
 
+  // Hydrate server-verified HttpOnly session cookie from /api/auth
+  useEffect(() => {
+    fetch("/api/auth", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setAuthConfig({
+          emailAuthEnabled: Boolean(data.emailAuthEnabled),
+          googleClientId:
+            data.googleClientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || "",
+        });
+        if (data.user && data.user.email) {
+          setAccounts((prev) => {
+            const key = data.user.email.toLowerCase();
+            const existing = prev[key] || {};
+            const merged = buildAccountObject(
+              {
+                ...data.user,
+                name: data.user.name || existing.name || "",
+                verified: true,
+              },
+              existing
+            );
+            setUser(merged);
+            return { ...prev, [key]: merged };
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!hydrated) return;
     try {
@@ -162,7 +188,6 @@ export function LumaStoreProvider({ children }) {
           walletAccount,
           addedToWallet,
           checkedInTickets,
-          smtpConfig,
         })
       );
     } catch {
@@ -181,7 +206,6 @@ export function LumaStoreProvider({ children }) {
     walletAccount,
     addedToWallet,
     checkedInTickets,
-    smtpConfig,
   ]);
 
   const signIn = (emailOrPhone, nameOrData) => {
@@ -197,6 +221,7 @@ export function LumaStoreProvider({ children }) {
       {
         ...(cleanedKey.includes("@") ? { email: cleanedKey } : { phone: cleanedKey }),
         ...extra,
+        verified: Boolean(extra.verified),
       },
       existing
     );
@@ -206,17 +231,89 @@ export function LumaStoreProvider({ children }) {
     return nextUser;
   };
 
+  const sendLoginCode = async (email) => {
+    const resp = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ action: "send-otp", email }),
+    });
+    return resp.json().catch(() => ({ ok: false, error: "Could not reach auth server." }));
+  };
+
+  const verifyLoginCode = async (email, code, challengeToken) => {
+    const resp = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ action: "verify-otp", email, code, challengeToken }),
+    });
+    const data = await resp.json().catch(() => ({ ok: false, error: "Verification failed." }));
+    if (data.ok && data.user) {
+      const key = data.user.email.toLowerCase();
+      const existing = accounts[key];
+      const merged = buildAccountObject(
+        {
+          ...data.user,
+          name: existing?.name || data.user.name || "",
+          verified: true,
+        },
+        existing || {}
+      );
+      setAccounts((prev) => ({ ...prev, [key]: merged }));
+      if (existing?.name) {
+        setUser(merged);
+      }
+      return { ...data, existingUser: Boolean(existing?.name), mergedUser: merged };
+    }
+    return data;
+  };
+
+  const verifyGoogleIdToken = async (idToken) => {
+    const resp = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ action: "google", idToken }),
+    });
+    const data = await resp.json().catch(() => ({ ok: false, error: "Google sign-in failed." }));
+    if (data.ok && data.user) {
+      const merged = signIn(data.user.email, {
+        name: data.user.name,
+        avatarUrl: data.user.picture,
+        provider: "google",
+        verified: true,
+      });
+      return { ok: true, user: merged };
+    }
+    return data;
+  };
+
   const updateProfile = (patch) => {
     setUser((prev) => {
       if (!prev) return prev;
-      const updated = buildAccountObject(patch, prev);
+      const updated = buildAccountObject({ ...patch, verified: prev.verified }, prev);
       const key = updated.email.toLowerCase();
       setAccounts((accPrev) => ({ ...accPrev, [key]: updated }));
+      if (patch.name) {
+        fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ action: "update-session-name", name: patch.name }),
+        }).catch(() => {});
+      }
       return updated;
     });
   };
 
   const signOut = () => {
+    fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ action: "logout" }),
+    }).catch(() => {});
     setUser(null);
   };
 
@@ -332,22 +429,19 @@ export function LumaStoreProvider({ children }) {
           subject,
           html,
           icsContent,
-          smtpConfig,
         }),
       });
       if (resp.ok) {
         const data = await resp.json();
         sentLive = Boolean(data.sentLive);
         if (sentLive) {
-          deliveryNote = `Sent live email with invite.ics to ${targetEmail}`;
-        } else if (data.error) {
-          deliveryNote = `Saved preview (${data.error})`;
+          deliveryNote = `Confirmation email sent to ${targetEmail} ✓`;
         } else {
-          deliveryNote = `Generated for ${targetEmail} (configure SMTP in Settings for live inbox delivery)`;
+          deliveryNote = data.error || data.reason || `Email generated for ${targetEmail}`;
         }
       }
     } catch {
-      deliveryNote = `Confirmation email & invite.ics ready for ${targetEmail}`;
+      deliveryNote = `Confirmation email generated for ${targetEmail}`;
     }
 
     const emailRecord = {
@@ -411,8 +505,47 @@ export function LumaStoreProvider({ children }) {
     setCheckedInTickets((prev) => ({ ...prev, [slug]: !prev[slug] }));
   };
 
-  const updateSmtpConfig = (cfg) => {
-    setSmtpConfig((prev) => ({ ...prev, ...cfg }));
+  const resendApprovalEmail = async (emailRecord) => {
+    const allEventsMap = { ...SAMPLE_EVENTS };
+    createdEvents.forEach((ev) => {
+      allEventsMap[ev.slug] = ev;
+    });
+    const event = allEventsMap[emailRecord.slug];
+    if (!event) return { sentLive: false, error: "Event not found" };
+
+    const targetUser = {
+      name: emailRecord.toName || user?.name || "Guest",
+      email: emailRecord.to || user?.email || "guest@luma.com",
+    };
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    const icsContent = buildIcsContent(event, targetUser, origin);
+    const html = buildConfirmationEmailHtml(event, targetUser, origin);
+
+    const resp = await fetch("/api/send-approval-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        to: targetUser.email,
+        subject: emailRecord.subject,
+        html,
+        icsContent,
+      }),
+    });
+
+    const data = await resp.json().catch(() => ({ sentLive: false }));
+    const nextNote = data.sentLive
+      ? `Confirmation email sent to ${targetUser.email} ✓`
+      : data.error || data.reason || emailRecord.deliveryNote;
+
+    setSentEmails((prev) =>
+      prev.map((item) =>
+        item.id === emailRecord.id
+          ? { ...item, sentLive: Boolean(data.sentLive), deliveryNote: nextNote }
+          : item
+      )
+    );
+    return data;
   };
 
   return (
@@ -431,15 +564,19 @@ export function LumaStoreProvider({ children }) {
         walletAccount,
         addedToWallet,
         checkedInTickets,
-        smtpConfig,
+        authConfig,
         hydrated,
         signIn,
+        sendLoginCode,
+        verifyLoginCode,
+        verifyGoogleIdToken,
         updateProfile,
         signOut,
         toggleFollow,
         toggleSubscribeCategory,
         rsvpEvent,
         approvePendingRsvp,
+        resendApprovalEmail,
         cancelRsvp,
         addCreatedEvent,
         pushNotification,
@@ -447,7 +584,6 @@ export function LumaStoreProvider({ children }) {
         connectGoogleWallet,
         addPassToWallet,
         toggleTicketCheckIn,
-        updateSmtpConfig,
       }}
     >
       {children}

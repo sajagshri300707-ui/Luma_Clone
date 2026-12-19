@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Check, KeyRound, LogIn, Mail, Smartphone } from "lucide-react";
+import { ArrowLeft, CheckCircle2, LogIn, Mail } from "lucide-react";
 import { useLumaStore } from "../context/LumaStoreContext";
 import { AVATAR_PALETTES, LumaFaceAvatar } from "../components/LumaIcons";
 import { SubpageNav } from "../components/SubpageNav";
@@ -10,39 +10,114 @@ export function SignInPage() {
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get("next") || "/home";
 
-  const { accounts, signIn } = useLumaStore();
+  const {
+    authConfig,
+    sendLoginCode,
+    verifyLoginCode,
+    verifyGoogleIdToken,
+    signIn,
+  } = useLumaStore();
 
-  const [step, setStep] = useState("entry"); // "entry" | "verify" | "setup" | "google"
-  const [useMobile, setUseMobile] = useState(false);
-  const [identifier, setIdentifier] = useState("");
+  const [step, setStep] = useState("entry"); // "entry" | "verify" | "setup"
+  const [email, setEmail] = useState("");
+  const [challengeToken, setChallengeToken] = useState("");
   const [code, setCode] = useState(["", "", "", "", "", ""]);
+  const [submitting, setSubmitting] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
 
-  // New user / Google setup state
+  // First-time profile setup (email is already verified by server!)
+  const [verifiedEmail, setVerifiedEmail] = useState("");
   const [fullName, setFullName] = useState("");
-  const [googleEmail, setGoogleEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [palette, setPalette] = useState("classic");
 
-  const savedAccounts = useMemo(() => Object.values(accounts || {}), [accounts]);
+  const googleBtnRef = useRef(null);
 
-  const cleanedIdentifier = identifier.trim();
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = window.setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [resendCooldown]);
 
-  const handleContinueEntry = (e) => {
-    e.preventDefault();
+  // Real Google Identity Services OAuth button when GOOGLE_CLIENT_ID is configured
+  useEffect(() => {
+    const clientId = authConfig?.googleClientId;
+    if (step !== "entry" || !clientId || !googleBtnRef.current) return;
+
+    const renderGoogle = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (response) => {
+          setErrorMsg("");
+          const res = await verifyGoogleIdToken(response.credential);
+          if (res?.ok) {
+            navigate(nextPath);
+          } else {
+            setErrorMsg(res?.error || "Google sign-in failed.");
+          }
+        },
+      });
+      googleBtnRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: "filled_black",
+        size: "large",
+        shape: "pill",
+        width: 332,
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      renderGoogle();
+      return;
+    }
+
+    const scriptId = "google-gsi-client";
+    let script = document.getElementById(scriptId);
+    if (!script) {
+      script = document.createElement("script");
+      script.id = scriptId;
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+    script.addEventListener("load", renderGoogle);
+    return () => script.removeEventListener("load", renderGoogle);
+  }, [authConfig?.googleClientId, navigate, nextPath, step, verifyGoogleIdToken]);
+
+  const cleanedEmail = email.trim().toLowerCase();
+
+  const requestCode = async (targetEmail) => {
+    setSubmitting(true);
     setErrorMsg("");
-    if (!cleanedIdentifier) {
-      setErrorMsg(
-        useMobile ? "Please enter your mobile number." : "Please enter your email address."
-      );
+    setStatusMsg("");
+    const res = await sendLoginCode(targetEmail);
+    setSubmitting(false);
+
+    if (!res?.ok) {
+      setErrorMsg(res?.error || "Unable to send verification code. Please try again.");
+      return false;
+    }
+    setChallengeToken(res.challengeToken);
+    setResendCooldown(45);
+    setStatusMsg(`We sent a 6-digit code to ${targetEmail}.`);
+    return true;
+  };
+
+  const handleSendOtp = async (e) => {
+    e.preventDefault();
+    if (!cleanedEmail || !cleanedEmail.includes("@")) {
+      setErrorMsg("Please enter a valid email address.");
       return;
     }
-    if (!useMobile && !cleanedIdentifier.includes("@")) {
-      setErrorMsg("Enter a valid email address.");
-      return;
+    const sent = await requestCode(cleanedEmail);
+    if (sent) {
+      setCode(["", "", "", "", "", ""]);
+      setStep("verify");
     }
-    setCode(["", "", "", "", "", ""]);
-    setStep("verify");
   };
 
   const handleCodeChange = (idx, val) => {
@@ -58,30 +133,44 @@ export function SignInPage() {
     }
   };
 
-  const handleVerifySubmit = (e) => {
+  const handleCodePaste = (e) => {
+    const pasted = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+    if (pasted.length === 6) {
+      e.preventDefault();
+      setCode(pasted.split(""));
+    }
+  };
+
+  const handleVerifySubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
     const joined = code.join("");
-    if (joined.length < 4) {
-      setErrorMsg("Enter the 6-digit verification code (or click Auto-fill).");
+    if (joined.length !== 6) {
+      setErrorMsg("Enter all 6 digits from your email inbox.");
       return;
     }
-    const existing = accounts?.[cleanedIdentifier.toLowerCase()];
-    if (existing) {
-      signIn(cleanedIdentifier);
+    setSubmitting(true);
+    const res = await verifyLoginCode(cleanedEmail, joined, challengeToken);
+    setSubmitting(false);
+
+    if (!res?.ok) {
+      setErrorMsg(res?.error || "Incorrect or expired code.");
+      return;
+    }
+
+    if (res.existingUser) {
       navigate(nextPath);
       return;
     }
-    // Prefill friendly default display name from email
-    if (!fullName && cleanedIdentifier.includes("@")) {
-      const raw = cleanedIdentifier
-        .split("@")[0]
-        .replace(/\d+$/, "")
-        .replace(/[._-]+/g, " ")
-        .trim();
-      if (raw) setFullName(raw);
-    }
-    if (useMobile) setPhone(cleanedIdentifier);
+
+    setVerifiedEmail(res.user.email);
+    const fallbackName = res.user.email
+      .split("@")[0]
+      .replace(/\d+$/, "")
+      .replace(/[._-]+/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase())
+      .trim();
+    setFullName(fallbackName);
     setStep("setup");
   };
 
@@ -93,46 +182,20 @@ export function SignInPage() {
       setErrorMsg("Please enter your name so hosts recognise your registration.");
       return;
     }
-    signIn(cleanedIdentifier, {
+    signIn(verifiedEmail, {
       name: trimmedName,
       phone: phone.trim(),
       avatarPalette: palette,
-      provider: useMobile ? "phone" : "email",
+      provider: "email",
+      verified: true,
     });
+    fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ action: "update-session-name", name: trimmedName }),
+    }).catch(() => {});
     navigate(nextPath);
-  };
-
-  const handleGoogleSignIn = (e) => {
-    e.preventDefault();
-    setErrorMsg("");
-    const gEmail = googleEmail.trim();
-    const gName = fullName.trim();
-    if (!gEmail || !gEmail.includes("@")) {
-      setErrorMsg("Enter your Google email address.");
-      return;
-    }
-    signIn(gEmail, {
-      name:
-        gName ||
-        gEmail
-          .split("@")[0]
-          .replace(/[._-]+/g, " ")
-          .trim(),
-      avatarPalette: palette,
-      provider: "google",
-    });
-    navigate(nextPath);
-  };
-
-  const handlePasskey = () => {
-    if (savedAccounts.length > 0) {
-      const acc = savedAccounts[0];
-      signIn(acc.email, { hasPasskey: true, provider: "passkey" });
-      navigate(nextPath);
-      return;
-    }
-    setStep("google");
-    setErrorMsg("");
   };
 
   return (
@@ -161,44 +224,35 @@ export function SignInPage() {
               </p>
 
               <form
-                onSubmit={handleContinueEntry}
+                onSubmit={handleSendOtp}
                 className="flex-column"
                 style={{ gap: "0.75rem" }}
               >
                 <div className="flex-center spread" style={{ fontSize: 13 }}>
                   <label htmlFor="signin-input" style={{ fontWeight: 500 }}>
-                    {useMobile ? "Mobile Number" : "Email"}
+                    Email
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUseMobile((v) => !v);
-                      setIdentifier("");
-                      setErrorMsg("");
-                    }}
+                  <span
                     className="flex-center"
                     style={{
-                      background: "transparent",
-                      border: "none",
-                      color: "var(--tertiary-color-alpha)",
-                      cursor: "pointer",
                       gap: 4,
-                      fontSize: 13,
+                      fontSize: 12,
+                      color: "var(--tertiary-color-alpha)",
                     }}
                   >
-                    {useMobile ? <Mail size={13} /> : <Smartphone size={13} />}
-                    <span>{useMobile ? "Use Email" : "Use Mobile Number"}</span>
-                  </button>
+                    <Mail size={12} /> Verified Sign-In Code
+                  </span>
                 </div>
 
                 <input
                   id="signin-input"
-                  type={useMobile ? "tel" : "email"}
+                  type="email"
                   className="auth-input"
-                  placeholder={useMobile ? "+91 98765 43210" : "you@email.com"}
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="you@email.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   autoFocus
+                  required
                 />
 
                 {errorMsg && (
@@ -207,44 +261,33 @@ export function SignInPage() {
 
                 <button
                   type="submit"
+                  disabled={submitting}
                   className="lux-button medium primary solid"
                   style={{ width: "100%", borderRadius: 10 }}
                 >
-                  Continue with {useMobile ? "Phone" : "Email"}
+                  {submitting ? "Sending Code..." : "Continue with Email"}
                 </button>
               </form>
 
-              <div
-                style={{
-                  height: 1,
-                  background: "var(--divider-color)",
-                  margin: "1rem 0",
-                }}
-              />
-
-              <div className="flex-column" style={{ gap: "0.5rem" }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMsg("");
-                    setStep("google");
-                  }}
-                  className="lux-button medium light solid"
-                  style={{ width: "100%", borderRadius: 10, color: "#fff" }}
-                >
-                  <span style={{ fontWeight: 700, marginRight: 6 }}>G</span>
-                  Sign in with Google
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePasskey}
-                  className="lux-button medium light solid"
-                  style={{ width: "100%", borderRadius: 10, color: "#fff" }}
-                >
-                  <KeyRound size={15} style={{ marginRight: 6 }} />
-                  Sign in with Passkey
-                </button>
-              </div>
+              {authConfig?.googleClientId && (
+                <>
+                  <div
+                    style={{
+                      height: 1,
+                      background: "var(--divider-color)",
+                      margin: "1rem 0",
+                    }}
+                  />
+                  <div
+                    ref={googleBtnRef}
+                    style={{
+                      display: "flex",
+                      justifyContent: "center",
+                      minHeight: 40,
+                    }}
+                  />
+                </>
+              )}
             </>
           )}
 
@@ -252,7 +295,10 @@ export function SignInPage() {
             <>
               <button
                 type="button"
-                onClick={() => setStep("entry")}
+                onClick={() => {
+                  setStep("entry");
+                  setErrorMsg("");
+                }}
                 className="flex-center"
                 style={{
                   background: "transparent",
@@ -279,14 +325,22 @@ export function SignInPage() {
                   lineHeight: 1.45,
                 }}
               >
-                Please enter the 6-digit verification code sent to{" "}
-                <strong style={{ color: "#fff", fontWeight: 500 }}>
-                  {cleanedIdentifier}
-                </strong>
-                .
+                {statusMsg || (
+                  <>
+                    Please enter the 6-digit verification code sent to{" "}
+                    <strong style={{ color: "#fff", fontWeight: 500 }}>
+                      {cleanedEmail}
+                    </strong>
+                    .
+                  </>
+                )}
               </p>
 
-              <form onSubmit={handleVerifySubmit} className="flex-column" style={{ gap: "0.875rem" }}>
+              <form
+                onSubmit={handleVerifySubmit}
+                className="flex-column"
+                style={{ gap: "0.875rem" }}
+              >
                 <div
                   style={{
                     display: "grid",
@@ -303,6 +357,7 @@ export function SignInPage() {
                       maxLength={1}
                       value={digit}
                       onChange={(e) => handleCodeChange(i, e.target.value)}
+                      onPaste={handleCodePaste}
                       className="auth-input"
                       style={{
                         textAlign: "center",
@@ -316,22 +371,25 @@ export function SignInPage() {
 
                 <div className="flex-center spread" style={{ fontSize: 12.5 }}>
                   <span style={{ color: "rgba(255,255,255,0.48)" }}>
-                    Demo code: 123456
+                    Check your inbox (and spam folder)
                   </span>
                   <button
                     type="button"
-                    onClick={() => setCode(["1", "2", "3", "4", "5", "6"])}
+                    disabled={resendCooldown > 0 || submitting}
+                    onClick={() => requestCode(cleanedEmail)}
                     style={{
-                      background: "rgba(255,255,255,0.08)",
+                      background: "transparent",
                       border: "none",
-                      borderRadius: 6,
-                      color: "#fff",
-                      padding: "3px 9px",
-                      fontSize: 12,
-                      cursor: "pointer",
+                      color:
+                        resendCooldown > 0
+                          ? "rgba(255,255,255,0.35)"
+                          : "#f5a58d",
+                      fontSize: 12.5,
+                      cursor: resendCooldown > 0 ? "default" : "pointer",
+                      padding: 0,
                     }}
                   >
-                    Auto-fill code
+                    {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
                   </button>
                 </div>
 
@@ -341,10 +399,11 @@ export function SignInPage() {
 
                 <button
                   type="submit"
+                  disabled={submitting}
                   className="lux-button medium primary solid"
                   style={{ width: "100%", borderRadius: 10 }}
                 >
-                  Continue
+                  {submitting ? "Verifying..." : "Continue"}
                 </button>
               </form>
             </>
@@ -354,17 +413,38 @@ export function SignInPage() {
             <>
               <div className="flex-center" style={{ gap: 14, marginBottom: 14 }}>
                 <LumaFaceAvatar size={48} palette={palette} />
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <h1 style={{ fontSize: 19, fontWeight: 600, margin: 0 }}>
-                    Create Your Profile
+                    Complete Your Profile
                   </h1>
-                  <div style={{ fontSize: 13, color: "var(--tertiary-color-alpha)" }}>
-                    {cleanedIdentifier}
+                  <div
+                    className="flex-center"
+                    style={{
+                      gap: 5,
+                      fontSize: 13,
+                      color: "#7ee296",
+                      marginTop: 2,
+                    }}
+                  >
+                    <CheckCircle2 size={13} />
+                    <span
+                      style={{
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {verifiedEmail}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              <form onSubmit={handleCompleteSetup} className="flex-column" style={{ gap: "0.875rem" }}>
+              <form
+                onSubmit={handleCompleteSetup}
+                className="flex-column"
+                style={{ gap: "0.875rem" }}
+              >
                 <div>
                   <label className="luma-field-label" htmlFor="setup-name">
                     Full Name
@@ -373,7 +453,7 @@ export function SignInPage() {
                     id="setup-name"
                     type="text"
                     className="auth-input"
-                    placeholder="e.g. Sajag Shrivastava"
+                    placeholder="Your full name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     autoFocus
@@ -429,125 +509,7 @@ export function SignInPage() {
                   className="lux-button medium primary solid"
                   style={{ width: "100%", borderRadius: 10 }}
                 >
-                  Complete Sign In
-                </button>
-              </form>
-            </>
-          )}
-
-          {step === "google" && (
-            <>
-              <button
-                type="button"
-                onClick={() => setStep("entry")}
-                className="flex-center"
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--tertiary-color-alpha)",
-                  cursor: "pointer",
-                  padding: 0,
-                  marginBottom: 14,
-                  gap: 6,
-                  fontSize: 13,
-                }}
-              >
-                <ArrowLeft size={14} /> Back
-              </button>
-
-              <h1 style={{ fontSize: 19, fontWeight: 600, margin: "0 0 4px" }}>
-                Sign in with Google
-              </h1>
-              <p
-                style={{
-                  fontSize: 13.5,
-                  color: "var(--tertiary-color-alpha)",
-                  margin: "0 0 1rem",
-                }}
-              >
-                Choose a saved account or sign in with your Google details.
-              </p>
-
-              {savedAccounts.length > 0 && (
-                <div className="flex-column" style={{ gap: 6, marginBottom: 14 }}>
-                  {savedAccounts.map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => {
-                        signIn(acc.email, { provider: "google" });
-                        navigate(nextPath);
-                      }}
-                      className="flex-center spread"
-                      style={{
-                        width: "100%",
-                        padding: "9px 12px",
-                        borderRadius: 10,
-                        background: "rgba(255,255,255,0.05)",
-                        border: "1px solid rgba(255,255,255,0.1)",
-                        color: "#fff",
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <div className="flex-center" style={{ gap: 10 }}>
-                        <LumaFaceAvatar
-                          size={30}
-                          palette={acc.avatarPalette || "classic"}
-                        />
-                        <div>
-                          <div style={{ fontSize: 13.5, fontWeight: 500 }}>
-                            {acc.name}
-                          </div>
-                          <div style={{ fontSize: 12, color: "rgba(255,255,255,0.55)" }}>
-                            {acc.email}
-                          </div>
-                        </div>
-                      </div>
-                      <Check size={15} color="#7ee296" />
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <form onSubmit={handleGoogleSignIn} className="flex-column" style={{ gap: "0.75rem" }}>
-                <div>
-                  <label className="luma-field-label" htmlFor="g-name">
-                    Full Name
-                  </label>
-                  <input
-                    id="g-name"
-                    type="text"
-                    className="auth-input"
-                    placeholder="e.g. Sajag Shrivastava"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="luma-field-label" htmlFor="g-email">
-                    Google Email
-                  </label>
-                  <input
-                    id="g-email"
-                    type="email"
-                    className="auth-input"
-                    placeholder="name@gmail.com"
-                    value={googleEmail}
-                    onChange={(e) => setGoogleEmail(e.target.value)}
-                  />
-                </div>
-
-                {errorMsg && (
-                  <div style={{ fontSize: 12.5, color: "#ff7f7f" }}>{errorMsg}</div>
-                )}
-
-                <button
-                  type="submit"
-                  className="lux-button medium primary solid"
-                  style={{ width: "100%", borderRadius: 10 }}
-                >
-                  Continue with Google
+                  Continue to Luma
                 </button>
               </form>
             </>

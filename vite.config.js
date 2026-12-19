@@ -1,61 +1,90 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
-import { sendMailViaSmtp } from "./server/smtpMailer.js";
+import { getAuthSession, handleAuthPost } from "./server/authService.js";
+import { dispatchApprovalEmail, getMailConfigStatus } from "./server/smtpMailer.js";
 
-function lumaEmailApiPlugin() {
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let rawBody = "";
+    req.on("data", (chunk) => {
+      rawBody += chunk.toString("utf8");
+    });
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(rawBody || "{}"));
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
+function lumaApiPlugin() {
   return {
-    name: "luma-email-api",
+    name: "luma-api",
     configureServer(server) {
+      const getEnv = () => ({
+        ...process.env,
+        ...loadEnv(server.config.mode, process.cwd(), ""),
+      });
+
       server.middlewares.use("/api/send-approval-email", (req, res, next) => {
+        const mergedEnv = getEnv();
+
+        if (req.method === "GET") {
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify(getMailConfigStatus({}, mergedEnv)));
+          return;
+        }
+
         if (req.method !== "POST") return next();
-        let rawBody = "";
-        req.on("data", (chunk) => {
-          rawBody += chunk.toString("utf8");
-        });
-        req.on("end", async () => {
+        readJsonBody(req).then(async (payload) => {
           try {
-            const payload = JSON.parse(rawBody || "{}");
-            const smtpUser = payload.smtpConfig?.user || process.env.LUMA_SMTP_USER || "";
-            const smtpPass = payload.smtpConfig?.pass || process.env.LUMA_SMTP_PASS || "";
-            const smtpHost =
-              payload.smtpConfig?.host || process.env.LUMA_SMTP_HOST || "smtp.gmail.com";
-            const smtpPort = Number(
-              payload.smtpConfig?.port || process.env.LUMA_SMTP_PORT || 465
-            );
-
-            if (!smtpUser || !smtpPass) {
-              res.statusCode = 200;
-              res.setHeader("Content-Type", "application/json");
-              res.end(
-                JSON.stringify({
-                  sentLive: false,
-                  reason: "SMTP credentials not configured",
-                })
-              );
-              return;
-            }
-
-            const result = await sendMailViaSmtp({
-              host: smtpHost,
-              port: smtpPort,
-              user: smtpUser,
-              pass: smtpPass,
-              to: payload.to,
-              subject: payload.subject,
-              html: payload.html,
-              icsContent: payload.icsContent,
-            });
-
+            const result = await dispatchApprovalEmail(payload, mergedEnv);
             res.statusCode = 200;
             res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify({ sentLive: true, info: result.response }));
+            res.end(JSON.stringify(result));
           } catch (err) {
             res.statusCode = 200;
             res.setHeader("Content-Type", "application/json");
             res.end(
               JSON.stringify({
                 sentLive: false,
-                error: err?.message || "Failed to send via SMTP",
+                error: err?.message || "Failed to send email",
+              })
+            );
+          }
+        });
+      });
+
+      server.middlewares.use("/api/auth", (req, res, next) => {
+        const mergedEnv = getEnv();
+
+        if (req.method === "GET") {
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify(getAuthSession(req, mergedEnv)));
+          return;
+        }
+
+        if (req.method !== "POST") return next();
+        readJsonBody(req).then(async (payload) => {
+          try {
+            const result = await handleAuthPost(payload, req, mergedEnv);
+            if (result.cookie) {
+              res.setHeader("Set-Cookie", result.cookie);
+            }
+            res.statusCode = result.status || 200;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify(result.body));
+          } catch (err) {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json");
+            res.end(
+              JSON.stringify({
+                ok: false,
+                error: err?.message || "Authentication error",
               })
             );
           }
@@ -66,7 +95,7 @@ function lumaEmailApiPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), lumaEmailApiPlugin()],
+  plugins: [react(), lumaApiPlugin()],
   server: {
     port: 3000,
   },

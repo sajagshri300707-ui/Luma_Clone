@@ -1,14 +1,14 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Calendar, Check, CheckCircle2, Mail, Phone, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useLumaStore } from "../context/LumaStoreContext";
 import { LumaAppQrCode, LumaFaceAvatar } from "./LumaIcons";
 import { downloadInviteIcs } from "../utils/icsAndEmail";
 
 export function RegistrationApplyModal({ event, onClose, onSubmitted }) {
-  const { user, signIn, rsvpEvent } = useLumaStore();
+  const navigate = useNavigate();
+  const { user, rsvpEvent } = useLumaStore();
 
-  const [name, setName] = useState(user?.name || "");
-  const [email, setEmail] = useState(user?.email || "");
   const [phone, setPhone] = useState(user?.phone || "");
   const [selectedTicketId, setSelectedTicketId] = useState(
     event.registration.tickets?.[0]?.id || null
@@ -22,6 +22,43 @@ export function RegistrationApplyModal({ event, onClose, onSubmitted }) {
   });
   const [errorMsg, setErrorMsg] = useState("");
 
+  if (!user) {
+    return (
+      <div
+        className="luma-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sign in required"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div className="luma-modal-card text-center" style={{ maxWidth: 380 }}>
+          <div className="flex-center spread" style={{ marginBottom: "0.75rem" }}>
+            <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>Sign in to register</h2>
+            <button type="button" onClick={onClose} className="nav-icon-btn" aria-label="Close">
+              <X size={18} />
+            </button>
+          </div>
+          <p style={{ fontSize: 14, color: "rgba(255,255,255,0.68)", margin: "0 0 1.25rem", lineHeight: 1.5 }}>
+            Verify your email account first so your registration, approval mail, and ticket QR pass are automatically linked to your account.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              navigate(`/signin?next=${encodeURIComponent(`/${event.slug}`)}`);
+            }}
+            className="lux-button medium primary solid"
+            style={{ width: "100%", borderRadius: 12, backgroundColor: "#fff", color: "#151515" }}
+          >
+            Sign In with Email
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const handleAnswerChange = (id, value) => {
     setAnswers((prev) => ({ ...prev, [id]: value }));
   };
@@ -30,12 +67,8 @@ export function RegistrationApplyModal({ event, onClose, onSubmitted }) {
     e.preventDefault();
     setErrorMsg("");
 
-    const cleanName = name.trim();
-    const cleanEmail = email.trim();
-    if (!cleanName || !cleanEmail.includes("@")) {
-      setErrorMsg("Please enter your full name and a valid email address.");
-      return;
-    }
+    const cleanName = user.name;
+    const cleanEmail = user.email;
 
     if (event.requirePhone && !phone.trim()) {
       setErrorMsg("Host requires a phone number for event updates.");
@@ -54,15 +87,6 @@ export function RegistrationApplyModal({ event, onClose, onSubmitted }) {
           return;
         }
       }
-    }
-
-    // Automatically log user in if not signed in yet
-    if (!user) {
-      signIn(cleanEmail, {
-        name: cleanName,
-        phone: phone.trim(),
-        avatarPalette: "classic",
-      });
     }
 
     const chosenTicket = event.registration.tickets?.find((t) => t.id === selectedTicketId);
@@ -117,57 +141,43 @@ export function RegistrationApplyModal({ event, onClose, onSubmitted }) {
           </button>
         </div>
 
-        {user && (
-          <div
-            className="flex-center"
-            style={{
-              gap: 10,
-              padding: "10px 12px",
-              borderRadius: 10,
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              marginBottom: "1rem",
-            }}
-          >
+        <div
+          className="flex-center spread"
+          style={{
+            gap: 10,
+            padding: "10px 12px",
+            borderRadius: 10,
+            background: "rgba(255,255,255,0.04)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            marginBottom: "1rem",
+          }}
+        >
+          <div className="flex-center" style={{ gap: 10, minWidth: 0 }}>
             <LumaFaceAvatar size={34} palette={user.avatarPalette || "classic"} />
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 500 }}>{user.name}</div>
               <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.58)" }}>
                 {user.email}
               </div>
             </div>
           </div>
-        )}
+          <span
+            className="flex-center"
+            style={{
+              gap: 4,
+              fontSize: 11.5,
+              color: "#7ee296",
+              background: "rgba(82,204,113,0.14)",
+              padding: "3px 8px",
+              borderRadius: 100,
+              flexShrink: 0,
+            }}
+          >
+            <CheckCircle2 size={12} /> Verified
+          </span>
+        </div>
 
         <form onSubmit={handleSubmit} className="flex-column" style={{ gap: "0.95rem" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <div>
-              <label className="luma-field-label" htmlFor="reg-name">
-                Name *
-              </label>
-              <input
-                id="reg-name"
-                type="text"
-                className="luma-field-input"
-                placeholder="Your full name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="luma-field-label" htmlFor="reg-email">
-                Email *
-              </label>
-              <input
-                id="reg-email"
-                type="email"
-                className="luma-field-input"
-                placeholder="you@email.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-          </div>
 
           <div>
             <label className="luma-field-label" htmlFor="reg-phone">

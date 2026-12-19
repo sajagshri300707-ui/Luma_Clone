@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, KeyRound, Mail } from "lucide-react";
+import { Check, CheckCircle2, KeyRound, Mail } from "lucide-react";
 import { useLumaStore } from "../context/LumaStoreContext";
 import { AVATAR_PALETTES, GoogleWalletIcon, LumaFaceAvatar } from "../components/LumaIcons";
 import { LumaFooter } from "../components/LumaFooter";
@@ -11,8 +11,6 @@ export function SettingsPage() {
     user,
     updateProfile,
     signOut,
-    smtpConfig,
-    updateSmtpConfig,
     walletAccount,
     connectGoogleWallet,
   } = useLumaStore();
@@ -27,12 +25,18 @@ export function SettingsPage() {
   const [emailReminder, setEmailReminder] = useState(true);
   const [whatsappReminder, setWhatsappReminder] = useState(false);
   const [hasPasskey, setHasPasskey] = useState(false);
-  const [smtpHost, setSmtpHost] = useState("smtp.gmail.com");
-  const [smtpPort, setSmtpPort] = useState("465");
-  const [smtpUser, setSmtpUser] = useState("");
-  const [smtpPass, setSmtpPass] = useState("");
+  const [serverMailStatus, setServerMailStatus] = useState(null);
   const [walletEmailInput, setWalletEmailInput] = useState("");
   const [savedToast, setSavedToast] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/send-approval-email")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setServerMailStatus(d);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -46,12 +50,8 @@ export function SettingsPage() {
     setEmailReminder(user.reminders?.email ?? true);
     setWhatsappReminder(user.reminders?.whatsapp ?? false);
     setHasPasskey(Boolean(user.hasPasskey));
-    setSmtpHost(smtpConfig?.host || "smtp.gmail.com");
-    setSmtpPort(smtpConfig?.port || "465");
-    setSmtpUser(smtpConfig?.user || "");
-    setSmtpPass(smtpConfig?.pass || "");
     setWalletEmailInput(walletAccount?.email || user.email || "");
-  }, [user, smtpConfig, walletAccount]);
+  }, [user, walletAccount]);
 
   if (!user) {
     return (
@@ -85,12 +85,6 @@ export function SettingsPage() {
         email: emailReminder,
         whatsapp: whatsappReminder,
       },
-    });
-    updateSmtpConfig({
-      host: smtpHost.trim() || "smtp.gmail.com",
-      port: smtpPort.trim() || "465",
-      user: smtpUser.trim(),
-      pass: smtpPass.trim(),
     });
     if (walletEmailInput.trim().includes("@")) {
       connectGoogleWallet(walletEmailInput.trim(), name.trim() || user.name);
@@ -318,74 +312,35 @@ export function SettingsPage() {
             />
           </section>
 
-          {/* Live Confirmation Email Delivery (SMTP) */}
-          <section className="create-row-card flex-column" style={{ padding: "1.25rem", gap: "0.875rem" }}>
-            <div className="flex-center" style={{ gap: 10 }}>
-              <Mail size={18} color="rgba(255,255,255,0.65)" />
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 600 }}>
-                  Live Email Delivery (Optional SMTP)
+          {/* Automatic Email Status */}
+          {serverMailStatus?.configured && (
+            <section className="create-row-card flex-center spread" style={{ padding: "1rem 1.25rem" }}>
+              <div className="flex-center" style={{ gap: 10 }}>
+                <Mail size={18} color="#7ee296" />
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 500 }}>
+                    Confirmation Emails
+                  </div>
+                  <div style={{ fontSize: 12.5, color: "var(--tertiary-color-alpha)" }}>
+                    Emails and invite.ics calendar invites are sent automatically on approval.
+                  </div>
                 </div>
-                <div style={{ fontSize: 12.5, color: "var(--tertiary-color-alpha)" }}>
-                  When you click Approve in the Bell menu, Luma dispatches an HTML confirmation email with invite.ics attached via this SMTP account.
-                </div>
               </div>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.875rem" }}>
-              <div>
-                <label className="luma-field-label" htmlFor="smtp-user">
-                  Sender Gmail / SMTP Email
-                </label>
-                <input
-                  id="smtp-user"
-                  type="email"
-                  className="luma-field-input"
-                  placeholder="sender@gmail.com"
-                  value={smtpUser}
-                  onChange={(e) => setSmtpUser(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="luma-field-label" htmlFor="smtp-pass">
-                  Gmail App Password
-                </label>
-                <input
-                  id="smtp-pass"
-                  type="password"
-                  className="luma-field-input"
-                  placeholder="xxxx xxxx xxxx xxxx"
-                  value={smtpPass}
-                  onChange={(e) => setSmtpPass(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "0.875rem" }}>
-              <div>
-                <label className="luma-field-label" htmlFor="smtp-host">
-                  SMTP Host
-                </label>
-                <input
-                  id="smtp-host"
-                  className="luma-field-input"
-                  value={smtpHost}
-                  onChange={(e) => setSmtpHost(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="luma-field-label" htmlFor="smtp-port">
-                  Port
-                </label>
-                <input
-                  id="smtp-port"
-                  className="luma-field-input"
-                  value={smtpPort}
-                  onChange={(e) => setSmtpPass && setSmtpPort(e.target.value)}
-                />
-              </div>
-            </div>
-          </section>
+              <span
+                className="flex-center"
+                style={{
+                  gap: 5,
+                  fontSize: 12,
+                  padding: "4px 10px",
+                  borderRadius: 100,
+                  background: "rgba(82, 204, 113, 0.16)",
+                  color: "#7ee296",
+                }}
+              >
+                <CheckCircle2 size={13} /> Automatic
+              </span>
+            </section>
+          )}
 
           <div className="flex-center spread">
             <button

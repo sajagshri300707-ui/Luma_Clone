@@ -3,11 +3,13 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowUpRight,
   Calendar,
+  CheckCircle2,
   Clock,
   Download,
   FileText,
   Mail,
   MapPin,
+  RefreshCw,
   Users,
   X,
 } from "lucide-react";
@@ -18,8 +20,10 @@ import { GoogleWalletIcon, InstagramIcon, LumaWordmark, XIcon } from "./LumaIcon
 
 export function ConfirmationEmailModal({ emailRecord, event, onClose }) {
   const navigate = useNavigate();
-  const { user, walletAccount, addedToWallet } = useLumaStore();
+  const { user, walletAccount, addedToWallet, resendApprovalEmail } = useLumaStore();
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [sendingNow, setSendingNow] = useState(false);
+  const [liveError, setLiveError] = useState("");
 
   if (!emailRecord || !event) return null;
 
@@ -100,35 +104,80 @@ export function ConfirmationEmailModal({ emailRecord, event, onClose }) {
         >
           {/* Mail Viewer Top Bar */}
           <div
-            className="flex-center spread"
             style={{
               padding: "12px 16px",
               background: "#1c1f26",
               borderBottom: "1px solid rgba(255,255,255,0.08)",
             }}
           >
-            <div className="flex-center" style={{ gap: 8, minWidth: 0 }}>
-              <Mail size={16} color="#8ab4f8" />
-              <div style={{ minWidth: 0 }}>
-                <div
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  To: {targetUser.email}
-                </div>
-                <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.58)" }}>
-                  {emailRecord.sentLive ? "Delivered via SMTP ✓" : emailRecord.deliveryNote}
+            <div className="flex-center spread" style={{ gap: 8 }}>
+              <div className="flex-center" style={{ gap: 8, minWidth: 0 }}>
+                {emailRecord.sentLive ? (
+                  <CheckCircle2 size={16} color="#4ade80" style={{ flexShrink: 0 }} />
+                ) : (
+                  <Mail size={16} color="#8ab4f8" style={{ flexShrink: 0 }} />
+                )}
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 600,
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    To: {targetUser.email}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: emailRecord.sentLive ? "#86efac" : "rgba(255,255,255,0.62)",
+                    }}
+                  >
+                    {emailRecord.deliveryNote}
+                  </div>
                 </div>
               </div>
+              <button type="button" onClick={onClose} className="nav-icon-btn" aria-label="Close">
+                <X size={18} />
+              </button>
             </div>
-            <button type="button" onClick={onClose} className="nav-icon-btn" aria-label="Close">
-              <X size={18} />
-            </button>
+
+            {!emailRecord.sentLive && (
+              <div className="flex-center" style={{ gap: 8, marginTop: 10 }}>
+                <button
+                  type="button"
+                  disabled={sendingNow}
+                  onClick={async () => {
+                    setSendingNow(true);
+                    setLiveError("");
+                    const res = await resendApprovalEmail(emailRecord);
+                    setSendingNow(false);
+                    if (!res?.sentLive) {
+                      setLiveError(res?.error || res?.reason || "Could not deliver email.");
+                    }
+                  }}
+                  className="event-action-pill"
+                  style={{
+                    height: 26,
+                    fontSize: 12,
+                    background: "#ffffff",
+                    color: "#151515",
+                    borderColor: "#ffffff",
+                  }}
+                >
+                  <RefreshCw size={12} />
+                  <span>{sendingNow ? "Sending..." : "Resend Email"}</span>
+                </button>
+              </div>
+            )}
+
+            {liveError && (
+              <div style={{ fontSize: 11.5, color: "#fca5a5", marginTop: 6 }}>
+                {liveError}
+              </div>
+            )}
           </div>
 
           <div style={{ padding: "14px", maxHeight: "82vh", overflowY: "auto" }}>

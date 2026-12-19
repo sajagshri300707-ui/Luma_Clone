@@ -7,7 +7,6 @@ import {
   MapPin,
   Pencil,
   ShieldCheck,
-  Smartphone,
   Ticket,
   Users,
 } from "lucide-react";
@@ -47,7 +46,7 @@ const THEMES = [
 
 export function CreatePage() {
   const navigate = useNavigate();
-  const { user, signIn, addCreatedEvent } = useLumaStore();
+  const { user, addCreatedEvent } = useLumaStore();
 
   const [themeIdx, setThemeIdx] = useState(0);
   const [title, setTitle] = useState("");
@@ -62,16 +61,7 @@ export function CreatePage() {
   const [capacity, setCapacity] = useState("Unlimited");
   const [visibility, setVisibility] = useState("Public");
 
-  // Sign-in gate modal state
-  const [useMobile, setUseMobile] = useState(false);
-  const [contactInput, setContactInput] = useState("");
-
   const activeTheme = THEMES[themeIdx];
-
-  const handleSignInGate = (e) => {
-    e.preventDefault();
-    signIn(contactInput || (useMobile ? "+91 98765 43210" : "host@luma.com"));
-  };
 
   const handlePublish = (e) => {
     e.preventDefault();
@@ -507,80 +497,17 @@ export function CreatePage() {
                 margin: "0 0 1.25rem",
               }}
             >
-              Sign in to create an event.
+              Sign in with your verified email to create an event.
             </p>
 
-            <form
-              onSubmit={handleSignInGate}
-              className="flex-column"
-              style={{ gap: "0.75rem" }}
+            <button
+              type="button"
+              onClick={() => navigate("/signin?next=%2Fcreate")}
+              className="lux-button medium primary solid"
+              style={{ width: "100%", borderRadius: 10 }}
             >
-              <div className="flex-center spread" style={{ fontSize: 13 }}>
-                <label htmlFor="create-gate-input" style={{ fontWeight: 500 }}>
-                  {useMobile ? "Mobile Number" : "Email"}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setUseMobile((v) => !v)}
-                  className="flex-center"
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "var(--tertiary-color-alpha)",
-                    cursor: "pointer",
-                    gap: 4,
-                    fontSize: 13,
-                  }}
-                >
-                  <Smartphone size={13} />
-                  <span>{useMobile ? "Use Email" : "Use Mobile Number"}</span>
-                </button>
-              </div>
-
-              <input
-                id="create-gate-input"
-                type={useMobile ? "tel" : "email"}
-                className="auth-input"
-                placeholder={useMobile ? "+1 (555) 000-0000" : "you@email.com"}
-                value={contactInput}
-                onChange={(e) => setContactInput(e.target.value)}
-              />
-
-              <button
-                type="submit"
-                className="lux-button medium primary solid"
-                style={{ width: "100%", borderRadius: 10 }}
-              >
-                Continue with {useMobile ? "Phone" : "Email"}
-              </button>
-            </form>
-
-            <div
-              style={{
-                height: 1,
-                background: "var(--divider-color)",
-                margin: "1rem 0",
-              }}
-            />
-
-            <div className="flex-column" style={{ gap: "0.5rem" }}>
-              <button
-                type="button"
-                onClick={() => signIn("alex@luma.com", "Alex Rivera")}
-                className="lux-button medium light solid"
-                style={{ width: "100%", borderRadius: 10, color: "#fff" }}
-              >
-                <span style={{ fontWeight: 700 }}>G</span> Sign in with Google
-              </button>
-              <button
-                type="button"
-                onClick={() => signIn("passkey@luma.com", "Passkey User")}
-                className="lux-button medium light solid"
-                style={{ width: "100%", borderRadius: 10, color: "#fff" }}
-              >
-                Sign in with Passkey
-              </button>
-            </div>
+              Sign In with Email
+            </button>
           </div>
         </div>
       )}
