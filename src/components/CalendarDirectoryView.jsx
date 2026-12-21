@@ -38,7 +38,7 @@ const MONTH_DAYS_DEC_2026 = [
   { d: 18, dot: true },
   { d: 19, dot: true },
   { d: 20, dot: true },
-  { d: 21 },
+  { d: 21, dot: true },
   { d: 22 },
   { d: 23, dot: true },
   { d: 24 },

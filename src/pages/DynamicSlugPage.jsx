@@ -1003,6 +1003,36 @@ function EventDetailView({ event }) {
                           </li>
                         ))}
                       </ul>
+                    ) : blk.type === "h2" ? (
+                      <h2
+                        key={idx}
+                        style={{
+                          margin: "0.2rem 0 0",
+                          fontSize: 21,
+                          fontWeight: 600,
+                          lineHeight: 1.3,
+                          color: "#ffffff",
+                        }}
+                      >
+                        {blk.runs.map((run, rIdx) => (
+                          <RichRun key={rIdx} run={run} linkColor={linkColor} />
+                        ))}
+                      </h2>
+                    ) : blk.type === "h3" ? (
+                      <h3
+                        key={idx}
+                        style={{
+                          margin: "0.35rem 0 0",
+                          fontSize: 18,
+                          fontWeight: 600,
+                          lineHeight: 1.35,
+                          color: "#ffffff",
+                        }}
+                      >
+                        {blk.runs.map((run, rIdx) => (
+                          <RichRun key={rIdx} run={run} linkColor={linkColor} />
+                        ))}
+                      </h3>
                     ) : (
                       <p key={idx} style={{ margin: 0 }}>
                         {blk.runs.map((run, rIdx) => (

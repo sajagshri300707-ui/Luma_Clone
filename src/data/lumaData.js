@@ -1021,6 +1021,307 @@ export const SAMPLE_EVENTS = {
     ],
     locationNote: "Venue: Ravindra Bhawan and Minto Hall Complex, Bhopal.",
   },
+  "claude-21dec": {
+    slug: "claude-21dec",
+    title: "Bhopal | Claude Code Workshop",
+    cover:
+      "https://images.lumacdn.com/cdn-cgi/image/format=auto,fit=cover,dpr=2,background=white,quality=75,width=400,height=400/api-uploads/xo/0cec4034-78c1-47ae-84e7-a5a35d5d3751.png",
+    pageBg: "#492113",
+    brandColor: "#d97757",
+    linkColor: "#cc7458",
+    dateMonth: "DEC",
+    dateDay: "21",
+    dateLabel: "Monday 21 December",
+    timeLabel: "12:00 - 17:00",
+    startIso: "2026-12-21T12:00:00+05:30",
+    endIso: "2026-12-21T17:00:00+05:30",
+    venue: "Location Shown Upon Approval",
+    revealedVenue: "Bhopal Builders Hub · MP Nagar Zone I",
+    revealedAddress: "MP Nagar Zone-I, Bhopal, Madhya Pradesh 462011",
+    city: "Bhopal, India",
+    lat: 23.258862293243112,
+    lng: 77.41401635016537,
+    categorySlug: "ai",
+    categoryName: "AI",
+    calendarSlug: "claudecommunity",
+    calendarTags: ["Build Day", "Claude Code", "Workshop", "Everyone"],
+    presentedBy: CLAUDE_PRESENTED_BY,
+    hosts: [ANIKET_HOST],
+    goingCount: 92,
+    hideGuestList: true,
+    requirePhone: true,
+    questions: CLAUDE_BUILD_DAY_QUESTIONS,
+    registration: {
+      mode: "approval",
+      headerLabel: "Registration",
+      statusTitle: "Approval Required",
+      statusDesc: "Your registration is subject to host approval.",
+      promptText: "Welcome! To join the event, please register below.",
+      buttonLabel: "Request to Join",
+    },
+    aboutBlocks: [
+      {
+        type: "h2",
+        runs: [{ text: "Claude Community Build & Showcase - Bhopal" }],
+      },
+      {
+        type: "p",
+        runs: [{ text: "Less talking. More building.", bold: true }],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "What have you been wanting to build with AI? Now is the time to bring that idea to life.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "Join us for another Claude Community gathering in Bhopal, where developers, students, founders, creators and AI enthusiasts come together to experiment, build and share what they are working on.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "This time, we are keeping things open-ended. There is no fixed agenda, no prescribed project and no particular technology you need to use.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "The idea is simple: Come, build something and present what you have created.",
+            bold: true,
+          },
+        ],
+      },
+      {
+        type: "h3",
+        runs: [{ text: "What can you build?" }],
+      },
+      {
+        type: "p",
+        runs: [{ text: "Anything you are excited about!" }],
+      },
+      {
+        type: "ul",
+        items: [
+          [{ text: "Build an AI-powered application, tool or product." }],
+          [{ text: "Experiment with Claude Code and build your next project." }],
+          [{ text: "Explore AI agents, automations and workflows." }],
+          [{ text: "Create websites, prototypes, dashboards or developer tools." }],
+          [{ text: "Work on an idea you've been thinking about but haven't started yet." }],
+          [{ text: "Experiment with something completely different and surprise us." }],
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "You can start from scratch, continue working on an existing project or simply explore an idea with Claude.",
+          },
+        ],
+      },
+      {
+        type: "h3",
+        runs: [{ text: "How will it work?" }],
+      },
+      {
+        type: "p",
+        runs: [{ text: "This is an open community building session." }],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "Bring your laptop, choose what you want to work on and spend the session building at your own pace.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "You can work independently, collaborate with other participants, exchange ideas, ask questions and learn from fellow builders.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          { text: "We will also have an open " },
+          { text: "Show & Tell", bold: true },
+          {
+            text: " towards the end, where participants can present what they have built, demonstrate their experiments, share their learnings and get feedback from the community.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "You don't need to have a finished product. Even a prototype, an interesting experiment or something you have learned along the way is worth sharing.",
+          },
+        ],
+      },
+      {
+        type: "h3",
+        runs: [{ text: "Who should join?" }],
+      },
+      {
+        type: "ul",
+        items: [
+          [{ text: "Developers and software engineers" }],
+          [{ text: "Students and aspiring builders" }],
+          [{ text: "Founders and indie hackers" }],
+          [{ text: "Designers and product enthusiasts" }],
+          [{ text: "AI researchers and enthusiasts" }],
+          [{ text: "Anyone curious about building with Claude" }],
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "Whether you are a beginner exploring Claude for the first time or an experienced developer building AI-powered products, you are welcome.",
+          },
+        ],
+      },
+      {
+        type: "h3",
+        runs: [{ text: "What to bring" }],
+      },
+      {
+        type: "ul",
+        items: [
+          [{ text: "Your laptop and charger" }],
+          [{ text: "Your Claude account and any tools you prefer to work with" }],
+          [{ text: "An idea, an existing project or simply the curiosity to experiment" }],
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "No fixed agenda. No limitations on what you build. Just a room full of curious people making things.",
+            bold: true,
+          },
+        ],
+      },
+      {
+        type: "h3",
+        runs: [{ text: "About Claude Community Bhopal 🧡" }],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "Claude Community Bhopal",
+            href: "https://www.withclaude.in/?utm_source=luma",
+          },
+          {
+            text: " is part of the global Claude Community program, supported by Anthropic and driven by local builders.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "Over the past months, we have hosted 30+ Claude Community events in Bhopal, bringing together developers, students, founders, professionals and AI enthusiasts through hands-on workshops, build days, community meetups and collaborative initiatives.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "From introducing people to Claude and Claude Code to helping builders explore real-world AI applications, our goal has always been to create an environment where people don't just learn about AI but actually build with it.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          { text: "Stay connected:", bold: true },
+          { text: " Follow Claude Community Bhopal on " },
+          {
+            text: "LinkedIn",
+            href: "https://linkedin.com/company/claudecommunitybhopal?utm_source=luma",
+          },
+          { text: " and " },
+          {
+            text: "Instagram",
+            href: "https://www.instagram.com/claudecommunitybhopal?utm_source=luma",
+          },
+          { text: " for announcements, recaps and upcoming events." },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "This is our next gathering, and we'd love to see what the community creates.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          { text: "📅 December 21, 2026\n", bold: true },
+          { text: "📍 Bhopal, India", bold: true },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "The event is free and spots are limited. Please register early. If your plans change, kindly cancel your registration so someone else can take your spot.",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "Come with an idea. Leave with something built.",
+            bold: true,
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          {
+            text: "Join the Claude Community India Telegram group for future updates: ",
+          },
+          {
+            text: "https://t.me/ClaudeCommunityIndia",
+            href: "https://t.me/ClaudeCommunityIndia?utm_source=luma",
+          },
+        ],
+      },
+      {
+        type: "p",
+        runs: [
+          { text: "Hosted by " },
+          { text: "Aniket Sahu", bold: true },
+          { text: ", Claude Community Ambassador, India." },
+        ],
+      },
+    ],
+    aboutParagraphs: [
+      "Claude Community Build & Showcase - Bhopal",
+      "Less talking. More building. Join us for another Claude Community gathering in Bhopal, where developers, students, founders, creators and AI enthusiasts come together to experiment, build and share what they are working on.",
+    ],
+    locationNote: "Please register to see the exact location of this event.",
+  },
   "claude-qi89": {
     slug: "claude-qi89",
     title: "Bhopal | Claude Code Workshop",
