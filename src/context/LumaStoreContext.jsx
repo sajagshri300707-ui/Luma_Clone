@@ -3,6 +3,10 @@ import { SAMPLE_EVENTS } from "../data/lumaData";
 import {
   buildConfirmationEmailHtml,
   buildIcsContent,
+  buildPkpassBase64,
+  getApprovalSubject,
+  getEmailHeaderIdentity,
+  getPkpassFilename,
 } from "../utils/icsAndEmail";
 
 const STORAGE_KEY = "luma_clone_state_v2";
@@ -414,8 +418,11 @@ export function LumaStoreProvider({ children }) {
     const origin =
       typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
     const icsContent = buildIcsContent(event, targetUser, origin);
-    const html = buildConfirmationEmailHtml(event, targetUser, origin);
-    const subject = `You've got a spot at ${event.title}`;
+    const pkpassBase64 = buildPkpassBase64(event, targetUser, origin);
+    const pkpassFilename = getPkpassFilename(event);
+    const html = buildConfirmationEmailHtml(event, targetUser, origin, { assetMode: "cid" });
+    const subject = getApprovalSubject(event);
+    const { organizerName, fromEmail, replyToEmail } = getEmailHeaderIdentity(event);
 
     let sentLive = false;
     let deliveryNote = "Email & invite.ics generated in Luma Mail Preview";
@@ -427,8 +434,12 @@ export function LumaStoreProvider({ children }) {
         body: JSON.stringify({
           to: targetEmail,
           subject,
+          fromName: organizerName,
+          replyTo: replyToEmail,
           html,
           icsContent,
+          pkpassBase64,
+          pkpassFilename,
         }),
       });
       if (resp.ok) {
@@ -449,6 +460,9 @@ export function LumaStoreProvider({ children }) {
       slug,
       to: targetEmail,
       toName: targetName,
+      fromName: organizerName,
+      fromEmail,
+      replyToEmail,
       subject,
       icsContent,
       sentLive,
@@ -520,16 +534,24 @@ export function LumaStoreProvider({ children }) {
     const origin =
       typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
     const icsContent = buildIcsContent(event, targetUser, origin);
-    const html = buildConfirmationEmailHtml(event, targetUser, origin);
+    const pkpassBase64 = buildPkpassBase64(event, targetUser, origin);
+    const pkpassFilename = getPkpassFilename(event);
+    const html = buildConfirmationEmailHtml(event, targetUser, origin, { assetMode: "cid" });
+    const subject = getApprovalSubject(event);
+    const { organizerName, replyToEmail } = getEmailHeaderIdentity(event);
 
     const resp = await fetch("/api/send-approval-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         to: targetUser.email,
-        subject: emailRecord.subject,
+        subject,
+        fromName: organizerName,
+        replyTo: replyToEmail,
         html,
         icsContent,
+        pkpassBase64,
+        pkpassFilename,
       }),
     });
 
@@ -541,7 +563,7 @@ export function LumaStoreProvider({ children }) {
     setSentEmails((prev) =>
       prev.map((item) =>
         item.id === emailRecord.id
-          ? { ...item, sentLive: Boolean(data.sentLive), deliveryNote: nextNote }
+          ? { ...item, subject, sentLive: Boolean(data.sentLive), deliveryNote: nextNote }
           : item
       )
     );
